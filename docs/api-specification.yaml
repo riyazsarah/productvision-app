@@ -1,0 +1,507 @@
+openapi: 3.0.0
+info:
+  title: ProductVision API
+  description: AI-powered image analysis API for generating intelligent product descriptions
+  version: 1.0.0
+  contact:
+    name: API Support
+    email: support@productvision.com
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: http://localhost:8000
+    description: Development server
+  - url: https://api.productvision.com
+    description: Production server
+
+tags:
+  - name: Analysis
+    description: Image analysis endpoints
+  - name: Health
+    description: System health and status
+  - name: Models
+    description: AI model management
+
+paths:
+  /api/analyze:
+    post:
+      tags:
+        - Analysis
+      summary: Analyze an image with a custom prompt
+      description: Submit an image and prompt to receive AI-generated description
+      operationId: analyzeImage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisRequest'
+            examples:
+              basic:
+                summary: Basic analysis request
+                value:
+                  image: "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+                  prompt: "Describe this image in detail"
+              withModel:
+                summary: Request with specific model
+                value:
+                  image: "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+                  prompt: "What objects are in this image?"
+                  model: "llava"
+      responses:
+        '200':
+          description: Successful analysis
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisResponse'
+              examples:
+                success:
+                  value:
+                    status: "success"
+                    data:
+                      description: "The image shows a modern laptop with a sleek design..."
+                      model_used: "llava"
+                      model_version: "1.5"
+                      processing_time: 2.34
+                      timestamp: "2025-01-20T10:00:00Z"
+        '400':
+          description: Bad request - Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                invalidImage:
+                  value:
+                    status: "error"
+                    error:
+                      code: "INVALID_IMAGE"
+                      message: "The provided image is not valid or corrupted"
+                missingField:
+                  value:
+                    status: "error"
+                    error:
+                      code: "MISSING_FIELD"
+                      message: "Required field 'prompt' is missing"
+        '413':
+          description: Payload too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                fileTooLarge:
+                  value:
+                    status: "error"
+                    error:
+                      code: "FILE_TOO_LARGE"
+                      message: "Image size exceeds 5MB limit"
+        '429':
+          description: Too many requests
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                rateLimited:
+                  value:
+                    status: "error"
+                    error:
+                      code: "RATE_LIMITED"
+                      message: "Too many requests. Please try again later"
+        '500':
+          description: Internal server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                modelError:
+                  value:
+                    status: "error"
+                    error:
+                      code: "MODEL_ERROR"
+                      message: "AI model encountered an error during processing"
+        '503':
+          description: Service unavailable
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              examples:
+                modelUnavailable:
+                  value:
+                    status: "error"
+                    error:
+                      code: "MODEL_UNAVAILABLE"
+                      message: "AI model is currently unavailable"
+
+  /api/health:
+    get:
+      tags:
+        - Health
+      summary: Check system health
+      description: Returns the current health status of the API and connected services
+      operationId: checkHealth
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                healthy:
+                  value:
+                    status: "healthy"
+                    model_status: "connected"
+                    version: "1.0.0"
+                    timestamp: "2025-01-20T10:00:00Z"
+                    details:
+                      uptime: 3600
+                      memory_usage: "45%"
+                      active_models: ["llava", "blip2"]
+        '503':
+          description: System unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+              examples:
+                unhealthy:
+                  value:
+                    status: "unhealthy"
+                    model_status: "disconnected"
+                    version: "1.0.0"
+                    timestamp: "2025-01-20T10:00:00Z"
+                    details:
+                      error: "Cannot connect to AI model"
+
+  /api/models:
+    get:
+      tags:
+        - Models
+      summary: List available models
+      description: Returns a list of all available AI models
+      operationId: listModels
+      responses:
+        '200':
+          description: List of available models
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelsResponse'
+              examples:
+                models:
+                  value:
+                    status: "success"
+                    models:
+                      - id: "llava"
+                        name: "LLaVA"
+                        version: "1.5"
+                        status: "available"
+                        description: "Large Language and Vision Assistant"
+                      - id: "blip2"
+                        name: "BLIP-2"
+                        version: "2.0"
+                        status: "available"
+                        description: "Bootstrapping Language-Image Pre-training"
+
+  /api/batch-analyze:
+    post:
+      tags:
+        - Analysis
+      summary: Analyze multiple images
+      description: Submit multiple images for batch processing
+      operationId: batchAnalyze
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BatchAnalysisRequest'
+      responses:
+        '200':
+          description: Batch analysis successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BatchAnalysisResponse'
+
+  /api/history:
+    get:
+      tags:
+        - Analysis
+      summary: Get analysis history
+      description: Retrieve previous analysis results
+      operationId: getHistory
+      parameters:
+        - name: limit
+          in: query
+          description: Number of results to return
+          required: false
+          schema:
+            type: integer
+            default: 10
+            minimum: 1
+            maximum: 100
+        - name: offset
+          in: query
+          description: Number of results to skip
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Analysis history retrieved
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HistoryResponse'
+
+components:
+  schemas:
+    AnalysisRequest:
+      type: object
+      required:
+        - image
+        - prompt
+      properties:
+        image:
+          type: string
+          description: Base64 encoded image data
+          example: "data:image/jpeg;base64,/9j/4AAQSkZJRg..."
+        prompt:
+          type: string
+          description: Text prompt for the AI model
+          minLength: 1
+          maxLength: 500
+          example: "Describe this image in detail"
+        model:
+          type: string
+          description: Optional model identifier
+          enum: ["llava", "blip2", "default"]
+          default: "default"
+          example: "llava"
+
+    AnalysisResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["success"]
+          example: "success"
+        data:
+          type: object
+          properties:
+            description:
+              type: string
+              description: AI-generated description
+              example: "The image shows a professional laptop..."
+            model_used:
+              type: string
+              description: Model that was used for analysis
+              example: "llava"
+            model_version:
+              type: string
+              description: Version of the model used
+              example: "1.5"
+            processing_time:
+              type: number
+              format: float
+              description: Processing time in seconds
+              example: 2.34
+            timestamp:
+              type: string
+              format: date-time
+              description: Timestamp of the analysis
+              example: "2025-01-20T10:00:00Z"
+            confidence:
+              type: number
+              format: float
+              description: Confidence score (0-1)
+              example: 0.95
+
+    BatchAnalysisRequest:
+      type: object
+      required:
+        - images
+      properties:
+        images:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items:
+            type: object
+            required:
+              - image
+              - prompt
+            properties:
+              image:
+                type: string
+                description: Base64 encoded image
+              prompt:
+                type: string
+                description: Prompt for this image
+              id:
+                type: string
+                description: Optional identifier for tracking
+
+    BatchAnalysisResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["success", "partial"]
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              description:
+                type: string
+              model_used:
+                type: string
+              processing_time:
+                type: number
+              error:
+                type: string
+                description: Error message if processing failed
+
+    ErrorResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["error"]
+          example: "error"
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              description: Error code for programmatic handling
+              example: "INVALID_IMAGE"
+            message:
+              type: string
+              description: Human-readable error message
+              example: "The provided image is not valid"
+            details:
+              type: object
+              description: Additional error details
+              additionalProperties: true
+
+    HealthResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["healthy", "degraded", "unhealthy"]
+          example: "healthy"
+        model_status:
+          type: string
+          enum: ["connected", "disconnected", "degraded"]
+          example: "connected"
+        version:
+          type: string
+          description: API version
+          example: "1.0.0"
+        timestamp:
+          type: string
+          format: date-time
+          example: "2025-01-20T10:00:00Z"
+        details:
+          type: object
+          properties:
+            uptime:
+              type: integer
+              description: Uptime in seconds
+            memory_usage:
+              type: string
+              description: Memory usage percentage
+            active_models:
+              type: array
+              items:
+                type: string
+
+    ModelsResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["success"]
+        models:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+                example: "llava"
+              name:
+                type: string
+                example: "LLaVA"
+              version:
+                type: string
+                example: "1.5"
+              status:
+                type: string
+                enum: ["available", "unavailable", "loading"]
+              description:
+                type: string
+              capabilities:
+                type: array
+                items:
+                  type: string
+
+    HistoryResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: ["success"]
+        total:
+          type: integer
+          description: Total number of records
+        results:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: string
+              timestamp:
+                type: string
+                format: date-time
+              prompt:
+                type: string
+              description:
+                type: string
+              model_used:
+                type: string
+              processing_time:
+                type: number
+
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key for authentication (optional for MVP)
+
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token for authentication (future enhancement)
+
+# Apply security globally (can be overridden at operation level)
+# security:
+#   - ApiKeyAuth: []

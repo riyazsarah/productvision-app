@@ -1,0 +1,451 @@
+================================================================================
+                    PRODUCTVISION - DATA FLOW DIAGRAM
+================================================================================
+
+COMPLETE REQUEST FLOW (User Upload → AI Response)
+================================================================================
+
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                          1. USER INTERACTION                                │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                    User uploads image + enters prompt
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       2. FRONTEND - IMAGE UPLOAD                            │
+│                                                                             │
+│  ImageUpload Component:                                                     │
+│  ├─ Validates file type (JPG, PNG, GIF, WebP)                             │
+│  ├─ Checks file size (< 5MB)                                              │
+│  ├─ Generates preview                                                      │
+│  └─ Converts to base64                                                     │
+│                                                                             │
+│  Time: ~0.5s                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       3. FRONTEND - PROMPT INPUT                            │
+│                                                                             │
+│  PromptInput Component:                                                     │
+│  ├─ User enters custom prompt OR                                           │
+│  ├─ Selects preset:                                                        │
+│  │   • "Describe in Detail"                                               │
+│  │   • "Identify Objects"                                                 │
+│  │   • "E-commerce Description"                                           │
+│  │   • "Alt Text (Accessibility)"                                         │
+│  └─ Validates length (< 500 chars)                                        │
+│                                                                             │
+│  Time: User input                                                          │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                        User clicks "Generate Description"
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       4. STATE MANAGEMENT                                   │
+│                                                                             │
+│  useReducer Action: ANALYSIS_START                                          │
+│  State Update:                                                              │
+│  {                                                                          │
+│    image: "base64_data",                                                   │
+│    prompt: "user_prompt",                                                  │
+│    isLoading: true,      ← Loading indicator shown                         │
+│    error: null,                                                            │
+│    result: null                                                            │
+│  }                                                                          │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       5. API SERVICE CALL                                   │
+│                                                                             │
+│  Axios POST Request:                                                        │
+│  → URL: http://localhost:8000/api/analyze                                 │
+│  → Headers: { "Content-Type": "application/json" }                        │
+│  → Body: {                                                                 │
+│       "image": "base64_encoded_string",                                   │
+│       "prompt": "Describe this image in detail",                          │
+│       "model": "llava"                                                    │
+│     }                                                                      │
+│                                                                             │
+│  Time: ~0.3s network latency                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                        HTTP Request travels to backend
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       6. BACKEND - SECURITY LAYER                           │
+│                                                                             │
+│  Middleware Chain:                                                          │
+│                                                                             │
+│  [CORS Check]                                                              │
+│  ├─ Validate Origin: http://localhost:3000                                │
+│  └─ ✓ Allowed                                                             │
+│       │                                                                     │
+│  [Rate Limiter]                                                            │
+│  ├─ Check IP: 192.168.1.100                                               │
+│  ├─ Current: 5 requests in last minute                                    │
+│  └─ ✓ Under limit (10/min)                                                │
+│       │                                                                     │
+│  [Input Sanitization]                                                      │
+│  ├─ Scan prompt for scripts: <script>...</script>                         │
+│  ├─ Remove HTML tags                                                      │
+│  └─ ✓ Clean input                                                         │
+│                                                                             │
+│  Time: ~0.1s                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       7. BACKEND - API ENDPOINT                             │
+│                                                                             │
+│  FastAPI Route: POST /api/analyze                                          │
+│  ├─ Parse request body (Pydantic validation)                              │
+│  ├─ Extract: image, prompt, model                                         │
+│  └─ Call ImageProcessor service                                           │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       8. BACKEND - IMAGE PROCESSOR                          │
+│                                                                             │
+│  ImageProcessor.validate_and_process():                                     │
+│                                                                             │
+│  Step 1: Decode base64 → bytes                                            │
+│  Step 2: Check magic numbers (file signature)                             │
+│          FF D8 FF = JPEG ✓                                                │
+│  Step 3: Verify file size: 3.2MB < 5MB ✓                                 │
+│  Step 4: Load with PIL/Pillow                                             │
+│  Step 5: Strip EXIF metadata (security)                                   │
+│  Step 6: Optimize/compress if needed                                      │
+│  Step 7: Save to temporary file: /tmp/image_abc123.jpg                    │
+│                                                                             │
+│  Time: ~1.0s                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       9. BACKEND - AI SERVICE                               │
+│                                                                             │
+│  AIService.analyze_image():                                                 │
+│  ├─ Prepare request for Ollama                                            │
+│  ├─ Image path: /tmp/image_abc123.jpg                                     │
+│  ├─ Prompt: "Describe this image in detail"                               │
+│  └─ Call Ollama API                                                       │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                    HTTP Request to Ollama service
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       10. OLLAMA SERVICE                                    │
+│                                                                             │
+│  Ollama API (localhost:11434):                                             │
+│  ├─ Receive POST /api/generate                                            │
+│  ├─ Load LLaVA model (if not in memory)                                   │
+│  ├─ Prepare image tensor                                                  │
+│  ├─ Encode prompt                                                          │
+│  └─ Send to LLaVA model                                                   │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       11. LLAVA VISION MODEL                                │
+│                                                                             │
+│  LLaVA Inference:                                                           │
+│  ├─ Process image through vision encoder                                   │
+│  ├─ Extract visual features                                               │
+│  ├─ Combine with prompt embedding                                         │
+│  ├─ Generate response tokens                                              │
+│  └─ Decode to natural language                                            │
+│                                                                             │
+│  Output: "This image shows a modern laptop computer on a wooden desk.      │
+│           The laptop appears to be a MacBook Pro with a silver finish.     │
+│           The screen displays code editor. Next to the laptop is a          │
+│           coffee mug and a notebook. The lighting suggests it's daytime     │
+│           with natural light coming from the left side."                    │
+│                                                                             │
+│  Time: ~5-10s (varies by image complexity)                                 │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                        Response bubbles back up
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       12. BACKEND - FORMAT RESPONSE                         │
+│                                                                             │
+│  AIService returns description                                              │
+│  │                                                                           │
+│  FastAPI formats response:                                                  │
+│  {                                                                          │
+│    "status": "success",                                                    │
+│    "data": {                                                               │
+│      "description": "This image shows a modern laptop...",                 │
+│      "model_used": "llava",                                                │
+│      "processing_time": 7.23,                                              │
+│      "timestamp": "2025-01-20T10:15:30Z"                                   │
+│    }                                                                        │
+│  }                                                                          │
+│                                                                             │
+│  Time: ~0.1s                                                               │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                        HTTP 200 OK Response
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       13. FRONTEND - RECEIVE RESPONSE                       │
+│                                                                             │
+│  Axios receives response                                                    │
+│  │                                                                           │
+│  State Update (ANALYSIS_SUCCESS):                                          │
+│  {                                                                          │
+│    image: "base64_data",                                                   │
+│    prompt: "user_prompt",                                                  │
+│    isLoading: false,     ← Loading stops                                   │
+│    error: null,                                                            │
+│    result: {             ← New result                                      │
+│      description: "...",                                                   │
+│      model_used: "llava",                                                  │
+│      processing_time: 7.23                                                 │
+│    },                                                                      │
+│    history: [result, ...prev]  ← Add to history                           │
+│  }                                                                          │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│                       14. FRONTEND - RESULTS DISPLAY                        │
+│                                                                             │
+│  ResultsDisplay Component renders:                                          │
+│                                                                             │
+│  ╔═══════════════════════════════════════════════════════════════════╗     │
+│  ║ AI Generated Description                                          ║     │
+│  ║ Model: llava v1.5  |  Processing: 7.23s                          ║     │
+│  ╠═══════════════════════════════════════════════════════════════════╣     │
+│  ║                                                                   ║     │
+│  ║ This image shows a modern laptop computer on a wooden desk.       ║     │
+│  ║ The laptop appears to be a MacBook Pro with a silver finish...    ║     │
+│  ║                                                                   ║     │
+│  ╠═══════════════════════════════════════════════════════════════════╣     │
+│  ║  [📋 Copy]  [💾 Export ▼]                                        ║     │
+│  ╚═══════════════════════════════════════════════════════════════════╝     │
+│                                                                             │
+│  User can:                                                                  │
+│  ├─ Copy text to clipboard                                                 │
+│  └─ Export as JSON, CSV, or TXT                                           │
+│                                                                             │
+└─────────────────────────────────────────────────────────────────────────────┘
+                                    │
+                                    ▼
+                         ✓ Flow Complete!
+
+
+================================================================================
+                            ERROR FLOW (If Failure Occurs)
+================================================================================
+
+Error at Any Stage:
+     │
+     ├─ Frontend Validation Error (e.g., file too large)
+     │  └─ Show error toast: "File must be less than 5MB"
+     │
+     ├─ Network Error (e.g., backend down)
+     │  └─ State: { error: "Network error. Check connection." }
+     │  └─ Show retry button
+     │
+     ├─ Backend Validation Error (e.g., invalid format)
+     │  └─ HTTP 400 Response
+     │  └─ State: { error: "Invalid image format" }
+     │
+     └─ AI Processing Error (e.g., model unavailable)
+        └─ HTTP 500 Response
+        └─ State: { error: "AI service unavailable. Please try again." }
+
+
+All errors result in:
+     │
+     ▼
+┌─────────────────────────────────────────────────────────────────────────────┐
+│  ErrorState Component:                                                      │
+│                                                                             │
+│  ╔═══════════════════════════════════════════════════════════════════╗     │
+│  ║  ⚠️  Analysis Failed                                              ║     │
+│  ║                                                                   ║     │
+│  ║  [Error message here]                                             ║     │
+│  ║                                                                   ║     │
+│  ║  [🔄 Try Again]                                                   ║     │
+│  ╚═══════════════════════════════════════════════════════════════════╝     │
+└─────────────────────────────────────────────────────────────────────────────┘
+
+
+================================================================================
+                            TIMING BREAKDOWN
+================================================================================
+
+Component                          Time        Cumulative
+──────────────────────────────────────────────────────────────────────
+Frontend Image Upload              0.5s        0.5s
+Frontend Prompt Input              (user)      -
+State Update                       0.01s       0.51s
+Network Request                    0.3s        0.81s
+Backend Security Layer             0.1s        0.91s
+Backend Image Processing           1.0s        1.91s
+Backend → Ollama Call             0.1s        2.01s
+LLaVA AI Inference                5-10s       7.01-12.01s
+Response Formatting                0.1s        7.11-12.11s
+Network Response                   0.3s        7.41-12.41s
+Frontend State Update              0.01s       7.42-12.42s
+Frontend Render                    0.1s        7.52-12.52s
+──────────────────────────────────────────────────────────────────────
+TOTAL                              ~8-13s      (Typical: 10s)
+
+
+Performance Targets:
+✓ Frontend: < 1s
+✓ Backend (no AI): < 2s
+✓ Total (with AI): < 30s (95th percentile)
+
+
+================================================================================
+                            TECHNOLOGY MAP
+================================================================================
+
+Layer           Component              Technology
+──────────────────────────────────────────────────────────────────────
+User            Browser                Chrome, Firefox, Safari
+                Mobile                 iOS Safari, Chrome Mobile
+                PWA                    Service Worker
+
+Frontend        Framework              React 18.2
+                State                  useReducer
+                HTTP Client            Axios
+                Upload                 React Dropzone
+                Styling                Tailwind CSS
+                Notifications          React Hot Toast
+
+Backend         Framework              FastAPI 0.109
+                Server                 Uvicorn
+                Validation             Pydantic 2.5
+                Image Processing       Pillow 10.2
+                Security               SlowAPI, Bleach
+                File Detection         python-magic
+
+AI              Service                Ollama
+                Model                  LLaVA (~4.7GB)
+                API                    REST (localhost:11434)
+
+Optional        Database               PostgreSQL 15
+                Cache                  Redis 7
+                Proxy                  Nginx
+
+
+================================================================================
+                            PORTS & ENDPOINTS
+================================================================================
+
+Service         Port    Endpoint                Purpose
+──────────────────────────────────────────────────────────────────────
+Frontend        3000    http://localhost:3000   React Dev Server
+Backend         8000    http://localhost:8000   FastAPI
+                8000    /docs                   Swagger UI
+                8000    /redoc                  ReDoc
+                8000    /api/analyze            Image Analysis (POST)
+                8000    /api/health             Health Check (GET)
+Ollama          11434   http://localhost:11434  AI Service
+                11434   /api/generate           Model Inference
+                11434   /api/tags               Model List
+PostgreSQL      5432    localhost:5432          Database (Optional)
+Redis           6379    localhost:6379          Cache (Optional)
+Nginx           80      http://localhost        HTTP (Optional)
+                443     https://localhost       HTTPS (Optional)
+
+
+================================================================================
+                            SECURITY CHECKPOINTS
+================================================================================
+
+Checkpoint #1: Frontend
+  ├─ File type validation
+  ├─ Size validation (5MB)
+  └─ Client-side sanitization
+
+Checkpoint #2: CORS
+  ├─ Origin validation
+  └─ Allowed methods check
+
+Checkpoint #3: Rate Limiting
+  ├─ IP-based tracking
+  └─ 10 requests/minute limit
+
+Checkpoint #4: Input Sanitization
+  ├─ HTML tag removal
+  ├─ Script detection
+  └─ SQL injection prevention
+
+Checkpoint #5: File Validation
+  ├─ Magic number verification
+  ├─ MIME type check
+  └─ Security scan
+
+Checkpoint #6: Image Processing
+  ├─ EXIF stripping
+  ├─ Malicious content scan
+  └─ Format conversion
+
+
+================================================================================
+                            DEPLOYMENT SCENARIOS
+================================================================================
+
+Scenario 1: Local Development
+────────────────────────────────
+Terminal 1: npm start                    (Frontend: port 3000)
+Terminal 2: uvicorn app.main:app --reload  (Backend: port 8000)
+Terminal 3: ollama serve                 (Ollama: port 11434)
+
+Scenario 2: Docker Compose
+────────────────────────────────
+Command: docker-compose up -d
+Services: frontend, backend, ollama, postgres, redis, nginx
+
+Scenario 3: Kubernetes
+────────────────────────────────
+Deployments: frontend-deployment, backend-deployment, ollama-statefulset
+Services: frontend-svc, backend-svc, ollama-svc
+Ingress: nginx-ingress (SSL termination)
+
+
+================================================================================
+                            MONITORING POINTS
+================================================================================
+
+What to Monitor              Metric                      Alert Threshold
+──────────────────────────────────────────────────────────────────────────────
+Frontend Performance         Page Load Time              > 5s
+Frontend Errors              Error Rate                  > 5%
+API Availability             Health Check                Down for 1min
+API Response Time            P95 Latency                 > 2s (no AI)
+AI Response Time             P95 Latency                 > 30s
+Request Rate                 Requests/min                > 100/min
+Error Rate                   5xx errors                  > 1%
+Ollama Status                Model Availability          Unavailable
+Database Connections         Active Connections          > 100
+Memory Usage                 RAM                         > 80%
+Disk Usage                   Disk Space                  > 90%
+
+
+================================================================================
+                            END OF FLOW DIAGRAM
+================================================================================
+
+For visual architecture diagram, see: docs/architecture-diagram.drawio
+For detailed documentation, see: docs/ARCHITECTURE.md

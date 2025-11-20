@@ -1,0 +1,6 @@
+/* Custom CSS if needed beyond Tailwind */
+.drag-active {
+    background-color: #f3f4f6;
+    border-color: #3b82f6;
+}
+

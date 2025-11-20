@@ -1,0 +1,419 @@
+{% extends "base.html" %}
+
+{% block title %}Analyze - ProductVision{% endblock %}
+
+{% block head %}
+<!-- Toast Notification Styles -->
+<style>
+    .toast {
+        position: fixed;
+        top: 1rem;
+        right: 1rem;
+        z-index: 9999;
+        min-width: 300px;
+        max-width: 500px;
+        padding: 1rem;
+        border-radius: 0.75rem;
+        box-shadow: 0 10px 25px rgba(0, 0, 0, 0.1);
+        display: flex;
+        align-items: start;
+        gap: 0.75rem;
+        animation: slideIn 0.3s ease-out;
+        pointer-events: auto;
+    }
+    
+    .toast.success {
+        background: #10b981;
+        color: white;
+    }
+    
+    .toast.error {
+        background: #ef4444;
+        color: white;
+    }
+    
+    .toast.info {
+        background: #3b82f6;
+        color: white;
+    }
+    
+    @keyframes slideIn {
+        from {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+        to {
+            transform: translateX(0);
+            opacity: 1;
+        }
+    }
+    
+    @keyframes slideOut {
+        from {
+            transform: translateX(0);
+            opacity: 1;
+        }
+        to {
+            transform: translateX(100%);
+            opacity: 0;
+        }
+    }
+    
+    .toast.removing {
+        animation: slideOut 0.3s ease-in forwards;
+    }
+
+    /* Focus visible improvements */
+    *:focus-visible {
+        outline: 2px solid #3b82f6;
+        outline-offset: 2px;
+    }
+
+    /* Skip to content link */
+    .skip-link {
+        position: absolute;
+        top: -40px;
+        left: 0;
+        background: #3b82f6;
+        color: white;
+        padding: 8px;
+        text-decoration: none;
+        z-index: 100;
+    }
+    
+    .skip-link:focus {
+        top: 0;
+    }
+
+    /* Model selector dropdown - removed hover-based display, now controlled by JS */
+</style>
+{% endblock %}
+
+{% block content %}
+<!-- Skip to main content for accessibility -->
+<a href="#main-content" class="skip-link">Skip to main content</a>
+
+<!-- Keyboard Shortcuts Help (Hidden, accessible via ?) -->
+<div id="shortcuts-modal" class="hidden fixed inset-0 bg-black bg-opacity-50 z-50 flex items-center justify-center" role="dialog" aria-labelledby="shortcuts-title" aria-modal="true">
+    <div class="bg-white rounded-xl shadow-2xl max-w-md w-full mx-4 p-6">
+        <div class="flex justify-between items-center mb-4">
+            <h2 id="shortcuts-title" class="text-lg font-bold text-gray-900">Keyboard Shortcuts</h2>
+            <button id="close-shortcuts" class="text-gray-400 hover:text-gray-600" aria-label="Close shortcuts dialog">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+        </div>
+        <div class="space-y-3">
+            <div class="flex justify-between items-center py-2 border-b border-gray-100">
+                <span class="text-sm text-gray-700">Generate Description</span>
+                <kbd class="px-2 py-1 bg-gray-100 rounded text-xs font-mono">Ctrl + Enter</kbd>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-gray-100">
+                <span class="text-sm text-gray-700">Clear Prompt</span>
+                <kbd class="px-2 py-1 bg-gray-100 rounded text-xs font-mono">Esc</kbd>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-gray-100">
+                <span class="text-sm text-gray-700">Focus Upload Area</span>
+                <kbd class="px-2 py-1 bg-gray-100 rounded text-xs font-mono">Alt + U</kbd>
+            </div>
+            <div class="flex justify-between items-center py-2 border-b border-gray-100">
+                <span class="text-sm text-gray-700">Focus Prompt</span>
+                <kbd class="px-2 py-1 bg-gray-100 rounded text-xs font-mono">Alt + P</kbd>
+            </div>
+            <div class="flex justify-between items-center py-2">
+                <span class="text-sm text-gray-700">Show This Help</span>
+                <kbd class="px-2 py-1 bg-gray-100 rounded text-xs font-mono">?</kbd>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div id="main-content" class="grid grid-cols-1 lg:grid-cols-12 gap-8 h-full" tabindex="-1">
+    
+    <!-- LEFT COLUMN: Input & Controls (40%) -->
+    <div class="lg:col-span-5 space-y-6">
+        
+        <!-- Image Upload Card -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100">
+                <h2 class="text-base font-semibold text-gray-900">Image Upload</h2>
+            </div>
+            <div class="p-6">
+                <div id="dropzone" 
+                     class="group relative border-2 border-dashed border-gray-300 rounded-xl p-8 text-center cursor-pointer hover:border-brand-500 hover:bg-brand-50 transition-all duration-300 ease-in-out min-h-[240px] flex flex-col justify-center items-center"
+                     role="button"
+                     tabindex="0"
+                     aria-label="Upload image by clicking or dragging and dropping. Press Enter or Space to browse files."
+                     data-shortcut="alt+u">
+                    
+                    <!-- Upload Placeholder -->
+                    <div id="upload-placeholder" class="space-y-4">
+                        <div class="w-16 h-16 mx-auto bg-gray-100 rounded-full flex items-center justify-center group-hover:bg-white group-hover:shadow-md transition-all duration-300">
+                            <svg class="w-8 h-8 text-gray-400 group-hover:text-brand-500 transition-colors" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        </div>
+                        <div>
+                            <p class="text-sm font-medium text-gray-900">Drag & drop your images here, or</p>
+                            <button class="mt-2 px-4 py-2 bg-white border border-gray-300 rounded-lg shadow-sm text-sm font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-500 transition-all">
+                                Browse Files
+                            </button>
+                        </div>
+                        <p class="text-xs text-gray-500">JPG, PNG, GIF, WebP (Max 5MB)</p>
+                    </div>
+
+                    <!-- Image Preview -->
+                    <div id="preview-container" class="hidden absolute inset-0 bg-white rounded-xl overflow-hidden">
+                        <img id="image-preview" class="w-full h-full object-contain" src="" alt="Uploaded image preview">
+                        
+                        <!-- Overlay Controls -->
+                        <div class="absolute inset-0 bg-black bg-opacity-0 hover:bg-opacity-10 transition-all duration-300 flex items-start justify-end p-3">
+                            <button id="remove-image" 
+                                    class="bg-white/90 backdrop-blur-sm text-gray-600 hover:text-red-600 rounded-full p-2 shadow-sm border border-gray-200 hover:border-red-200 transition-all transform hover:scale-105" 
+                                    title="Remove Image"
+                                    aria-label="Remove uploaded image">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+                <input type="file" 
+                       id="file-input" 
+                       class="hidden" 
+                       accept="image/jpeg,image/png,image/gif,image/webp"
+                       aria-label="File input for image upload">
+                
+                <!-- Error Message -->
+                <div id="error-message" class="hidden mt-4 p-3 bg-red-50 border border-red-200 rounded-lg flex items-start gap-3" role="alert" aria-live="assertive">
+                    <svg class="w-5 h-5 text-red-500 flex-shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                    <p class="text-sm text-red-700" id="error-text"></p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Prompt Input Card -->
+        <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+            <div class="px-6 py-4 border-b border-gray-100 flex justify-between items-center">
+                <h2 class="text-base font-semibold text-gray-900">Prompt Input</h2>
+                
+                <!-- Model Selector (Compact) -->
+                <div class="relative">
+                    <button id="model-selector-btn" class="flex items-center gap-2 text-xs font-medium text-gray-600 bg-gray-50 hover:bg-gray-100 px-2 py-1 rounded-lg transition-all border border-gray-200" aria-label="Select AI model" aria-haspopup="true" aria-expanded="false">
+                        <svg class="w-3 h-3 text-brand-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                        <span id="selected-model-name">llava</span>
+                        <svg class="w-3 h-3 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                    </button>
+                    
+                    <!-- Dropdown -->
+                    <div id="model-dropdown" class="hidden absolute right-0 mt-1 w-56 bg-white rounded-lg shadow-lg ring-1 ring-black ring-opacity-5 z-20 py-1" role="menu">
+                        <div class="px-3 py-2 border-b border-gray-100">
+                            <p class="text-xs font-semibold text-gray-500 uppercase">Available Models</p>
+                        </div>
+                        <div id="model-list" class="max-h-64 overflow-y-auto">
+                            <!-- Models will be loaded here -->
+                            <div class="px-3 py-2 text-xs text-gray-500 text-center">Loading models...</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="p-6 space-y-4">
+                <div class="relative">
+                    <label for="prompt" class="sr-only">Enter your analysis prompt</label>
+                    <textarea id="prompt" 
+                              rows="4" 
+                              maxlength="500" 
+                              class="w-full p-4 border border-gray-300 rounded-xl text-sm text-gray-900 placeholder-gray-400 focus:ring-2 focus:ring-brand-500 focus:border-brand-500 resize-none transition-shadow" 
+                              placeholder="Enter your prompt here..."
+                              aria-describedby="char-count"
+                              data-shortcut="alt+p"></textarea>
+                    
+                    <!-- Character Count & Clear -->
+                    <div class="flex justify-between items-center mt-2 px-1">
+                        <span id="char-count" class="text-xs font-medium text-gray-400" aria-live="polite">0 / 500 characters</span>
+                        <button id="clear-prompt" 
+                                class="text-xs font-medium text-gray-400 hover:text-gray-600 transition-colors hidden"
+                                aria-label="Clear prompt text">Clear</button>
+                    </div>
+                </div>
+
+                <!-- Presets -->
+                <div class="flex flex-wrap gap-2 pt-2" role="group" aria-label="Prompt presets">
+                    <button type="button" 
+                            class="preset-btn px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 hover:border-gray-300 hover:text-gray-900 transition-all active:scale-95" 
+                            data-prompt="Describe this image in detail"
+                            tabindex="0">
+                        Describe this image in detail
+                    </button>
+                    <button type="button" 
+                            class="preset-btn px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 hover:border-gray-300 hover:text-gray-900 transition-all active:scale-95" 
+                            data-prompt="What objects are in this image?"
+                            tabindex="0">
+                        What objects are in this image?
+                    </button>
+                    <button type="button" 
+                            class="preset-btn px-3 py-1.5 bg-gray-50 border border-gray-200 rounded-lg text-xs font-medium text-gray-600 hover:bg-gray-100 hover:border-gray-300 hover:text-gray-900 transition-all active:scale-95" 
+                            data-prompt="Create a product description"
+                            tabindex="0">
+                        Create product description
+                    </button>
+                </div>
+
+                <!-- Analyze Button -->
+                <button id="analyze-btn" 
+                        class="w-full mt-4 bg-brand-600 hover:bg-brand-700 text-white font-medium py-3 px-4 rounded-xl shadow-sm shadow-brand-500/30 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-brand-500 disabled:opacity-50 disabled:cursor-not-allowed disabled:shadow-none transition-all duration-200 flex items-center justify-center gap-2 group" 
+                        disabled
+                        aria-label="Generate AI description (Ctrl+Enter)"
+                        aria-describedby="analyze-hint">
+                    <svg class="w-5 h-5 group-hover:animate-pulse" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19.428 15.428a2 2 0 00-1.022-.547l-2.384-.477a6 6 0 00-3.86.517l-.318.158a6 6 0 01-3.86.517L6.05 15.21a2 2 0 00-1.806.547M8 4h8l-1 1v5.172a2 2 0 00.586 1.414l5 5c1.26 1.26.367 3.414-1.415 3.414H4.828c-1.782 0-2.674-2.154-1.414-3.414l5-5A2 2 0 009 10.172V5L8 4z"/></svg>
+                    <span>Generate Description</span>
+                </button>
+                <p id="analyze-hint" class="text-xs text-center text-gray-400 mt-2">Press <kbd class="px-1 py-0.5 bg-gray-100 rounded text-xs">Ctrl+Enter</kbd> to analyze</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- RIGHT COLUMN: Results Feed (60%) -->
+    <div class="lg:col-span-7 h-full flex flex-col">
+        <h2 class="text-lg font-semibold text-gray-900 mb-6">AI Generated Descriptions</h2>
+        
+        <!-- Results Feed Container -->
+        <div id="results-feed" 
+             class="space-y-6 flex-grow pb-12"
+             role="region"
+             aria-label="Analysis results feed"
+             aria-live="polite">
+            
+            <!-- Loading State Card (Template) -->
+            <div id="loading-card" class="hidden bg-white rounded-xl shadow-sm border border-gray-200 p-6" role="status" aria-label="Analyzing image">
+                <div class="flex justify-between items-start mb-4">
+                    <div class="flex gap-2 animate-pulse">
+                        <div class="h-4 w-24 bg-gray-200 rounded"></div>
+                        <div class="h-4 w-4 bg-gray-200 rounded-full"></div>
+                        <div class="h-4 w-20 bg-gray-200 rounded"></div>
+                    </div>
+                    <div class="flex gap-2">
+                        <div class="h-8 w-8 bg-gray-200 rounded-lg animate-pulse"></div>
+                        <div class="h-8 w-8 bg-gray-200 rounded-lg animate-pulse"></div>
+                    </div>
+                </div>
+                <div class="space-y-3">
+                    <div class="h-4 w-full bg-gray-200 rounded animate-pulse"></div>
+                    <div class="h-4 w-5/6 bg-gray-200 rounded animate-pulse"></div>
+                    <div class="h-4 w-4/6 bg-gray-200 rounded animate-pulse"></div>
+                </div>
+                <div class="mt-4 flex items-center justify-center">
+                    <div class="animate-spin rounded-full h-6 w-6 border-b-2 border-brand-600"></div>
+                    <span class="ml-3 text-sm text-gray-600">Analyzing with <span id="loading-model-name">AI model</span>...</span>
+                </div>
+            </div>
+
+            <!-- Empty State -->
+            <div id="empty-state" class="text-center py-20">
+                <div class="w-16 h-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                    <svg class="w-8 h-8 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 11H5m14 0a2 2 0 012 2v6a2 2 0 01-2 2H5a2 2 0 01-2-2v-6a2 2 0 012-2m14 0V9a2 2 0 00-2-2M5 11V9a2 2 0 012-2m0 0V5a2 2 0 012-2h6a2 2 0 012 2v2M7 7h10"/></svg>
+                </div>
+                <h3 class="text-base font-medium text-gray-900">No descriptions yet</h3>
+                <p class="text-sm text-gray-500 mt-1">Upload an image and generate a description to see results here.</p>
+            </div>
+
+            <!-- Results will be injected here -->
+        </div>
+    </div>
+</div>
+
+<!-- Templates for JavaScript to clone -->
+<template id="result-card-template">
+    <article class="result-card bg-white rounded-xl shadow-sm border border-gray-200 p-6 transition-all hover:shadow-md animate-fade-in" role="article" aria-label="Analysis result">
+        <div class="flex justify-between items-start mb-4">
+            <div class="flex items-center gap-2 text-sm">
+                <span class="font-semibold text-gray-900 model-name">VisionPro v2.1</span>
+                <span class="text-gray-300" aria-hidden="true">•</span>
+                <time class="text-gray-500 time-ago">Just now</time>
+                <span class="text-gray-300" aria-hidden="true">•</span>
+                <span class="text-xs text-gray-400 processing-time">0.0s</span>
+            </div>
+            <div class="flex items-center gap-2" role="group" aria-label="Result actions">
+                <button class="copy-btn p-1.5 text-gray-400 hover:text-brand-600 hover:bg-brand-50 rounded-lg transition-all" title="Copy text to clipboard" aria-label="Copy description to clipboard">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                </button>
+                <div class="relative inline-block text-left group">
+                    <button class="p-1.5 text-gray-400 hover:text-gray-700 hover:bg-gray-100 rounded-lg transition-all" title="Export result" aria-label="Export result" aria-haspopup="true">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                    </button>
+                    <!-- Export Dropdown -->
+                    <div class="hidden group-hover:block absolute right-0 mt-0 w-28 bg-white rounded-lg shadow-lg ring-1 ring-black ring-opacity-5 z-10 py-1" role="menu">
+                        <button class="export-txt block w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50" role="menuitem">TXT</button>
+                        <button class="export-json block w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50" role="menuitem">JSON</button>
+                        <button class="export-csv block w-full text-left px-4 py-2 text-xs text-gray-700 hover:bg-gray-50" role="menuitem">CSV</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="relative">
+            <div class="flex gap-4">
+                <!-- Thumbnail -->
+                <div class="flex-shrink-0 w-16 h-16 bg-gray-100 rounded-lg overflow-hidden border border-gray-200 hidden sm:block">
+                    <img src="" alt="" class="result-thumbnail w-full h-full object-cover">
+                </div>
+                <!-- Text -->
+                <p class="result-text text-gray-700 text-base leading-relaxed whitespace-pre-wrap flex-grow"></p>
+            </div>
+        </div>
+    </article>
+</template>
+
+<!-- Error Card Template -->
+<template id="error-card-template">
+    <div class="error-card bg-red-50 rounded-xl shadow-sm border border-red-200 p-6 animate-fade-in" role="alert" aria-live="assertive">
+        <div class="flex items-start gap-4">
+            <div class="flex-shrink-0">
+                <div class="w-12 h-12 bg-red-100 rounded-full flex items-center justify-center">
+                    <svg class="w-6 h-6 text-red-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                </div>
+            </div>
+            <div class="flex-grow">
+                <h3 class="text-base font-semibold text-red-900 mb-1">Analysis Failed</h3>
+                <p class="text-sm text-red-700 error-message mb-4">An error occurred while processing your request.</p>
+                <button class="retry-btn px-4 py-2 bg-red-600 hover:bg-red-700 text-white text-sm font-medium rounded-lg transition-all flex items-center gap-2" aria-label="Retry analysis">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+                    <span>Retry Analysis</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</template>
+
+<style>
+@keyframes fade-in {
+    from {
+        opacity: 0;
+        transform: translateY(10px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.animate-fade-in {
+    animation: fade-in 0.3s ease-out;
+}
+
+/* Keyboard focus styles */
+button:focus-visible,
+.preset-btn:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 2px;
+}
+
+#dropzone:focus-visible {
+    outline: 2px solid #3b82f6;
+    outline-offset: 4px;
+}
+</style>
+
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', path='/js/toast.js') }}"></script>
+<script src="{{ url_for('static', path='/js/keyboard-shortcuts.js') }}"></script>
+<script src="{{ url_for('static', path='/js/model-selector.js') }}"></script>
+<script src="{{ url_for('static', path='/js/app.js') }}"></script>
+{% endblock %}
